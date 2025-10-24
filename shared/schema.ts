@@ -1,6 +1,25 @@
+import { pgTable, text, varchar, integer } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// Player schema for database
+export const players = pgTable("players", {
+  id: varchar("id").primaryKey(),
+  name: text("name").notNull(),
+  preferences: text("preferences").default(""),
+  boundaries: text("boundaries").default(""),
+  spicyLevel: integer("spicy_level").notNull().default(5), // 1-10 scale
+  capabilities: text("capabilities").default(""),
+  otherNotes: text("other_notes").default(""),
+});
+
+export const insertPlayerSchema = createInsertSchema(players).omit({ id: true });
+export type InsertPlayer = z.infer<typeof insertPlayerSchema>;
+export type Player = typeof players.$inferSelect;
+
+// Game types
 export type GameType = "truth" | "dare";
+export type GenerationStrategy = "hardcoded" | "ai-generated";
 
 export interface Truth {
   id: number;
@@ -18,9 +37,17 @@ export interface GameState {
   askedTruthIds: number[];
   askedDareIds: number[];
   roundCount: number;
+  selectedPlayerId: string | null;
+  generationStrategy: GenerationStrategy;
 }
 
-// 20 Adult Deep-Dive Connection Truth Questions
+// Strategy interface for truth/dare generation
+export interface ITruthDareStrategy {
+  generateTruth(player: Player | null, usedIds: number[]): Promise<Truth>;
+  generateDare(player: Player | null, usedIds: number[]): Promise<Dare>;
+}
+
+// 20 Adult Deep-Dive Connection Truth Questions (seed data for AI)
 export const TRUTHS: Truth[] = [
   {
     id: 1,
@@ -104,7 +131,7 @@ export const TRUTHS: Truth[] = [
   }
 ];
 
-// 20 Engaging Dare Activities for Connection
+// 20 Engaging Dare Activities for Connection (seed data for AI)
 export const DARES: Dare[] = [
   {
     id: 1,
