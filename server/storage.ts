@@ -40,10 +40,11 @@ export class MemStorage implements IStorage {
   async createPlayer(insertPlayer: InsertPlayer): Promise<Player> {
     const id = randomUUID();
     const player: Player = { 
-      ...insertPlayer, 
       id,
+      name: insertPlayer.name,
       preferences: insertPlayer.preferences || "",
       boundaries: insertPlayer.boundaries || "",
+      spicyLevel: insertPlayer.spicyLevel ?? 5,
       capabilities: insertPlayer.capabilities || "",
       otherNotes: insertPlayer.otherNotes || "",
     };

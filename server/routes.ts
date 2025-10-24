@@ -88,7 +88,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get player if specified
       let player = null;
       if (playerId) {
-        player = await storage.getPlayer(playerId);
+        const foundPlayer = await storage.getPlayer(playerId);
+        player = foundPlayer || null;
       }
 
       // Get the appropriate strategy
