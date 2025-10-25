@@ -218,15 +218,35 @@ export default function Setup() {
                     <Label htmlFor="spicyLevel">
                       Spicy Level: {formData.spicyLevel}/10
                     </Label>
-                    <Slider
-                      id="spicyLevel"
-                      value={[formData.spicyLevel || 5]}
-                      onValueChange={(value) => setFormData({ ...formData, spicyLevel: value[0] })}
-                      min={1}
-                      max={10}
-                      step={1}
-                      data-testid="slider-spicy-level"
-                    />
+                    <div className="relative">
+                      <Slider
+                        id="spicyLevel"
+                        value={[formData.spicyLevel || 5]}
+                        onValueChange={(value) => setFormData({ ...formData, spicyLevel: value[0] })}
+                        min={1}
+                        max={10}
+                        step={1}
+                        data-testid="slider-spicy-level"
+                        aria-label="Spicy Level Slider"
+                      />
+                      {/* Hidden input synced with slider for automated testing support.
+                          This enables e2e tests to programmatically set slider values
+                          while preserving the visual slider UX for end users. */}
+                      <input
+                        type="number"
+                        value={formData.spicyLevel || 5}
+                        onChange={(e) => {
+                          const val = parseInt(e.target.value) || 5;
+                          setFormData({ ...formData, spicyLevel: Math.max(1, Math.min(10, val)) });
+                        }}
+                        min={1}
+                        max={10}
+                        className="absolute opacity-0 pointer-events-none"
+                        aria-hidden="true"
+                        tabIndex={-1}
+                        data-testid="input-spicy-level-hidden"
+                      />
+                    </div>
                     <p className="text-xs text-muted-foreground">
                       1 = Mild & Safe • 5 = Moderate • 10 = Very Bold
                     </p>
