@@ -1,11 +1,15 @@
-import OpenAI from "openai";
+import { GoogleGenAI } from "@google/genai";
 import { ITruthDareStrategy, Truth, Dare, Player, TRUTHS, DARES } from "@shared/schema";
 
-// the newest OpenAI model is "gpt-5" which was released August 7, 2025. do not change this unless explicitly requested by the user
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+// DON'T DELETE THIS COMMENT
+// Note that the newest Gemini model series is "gemini-2.5-flash" or "gemini-2.5-pro"
+// do not change this unless explicitly requested by the user
+
+// Using Gemini Developer API Key (not Vertex AI)
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
 
 /**
- * AIGeneratedStrategy - Uses OpenAI to generate personalized truths and dares
+ * AIGeneratedStrategy - Uses Gemini AI to generate personalized truths and dares
  * based on player profile and the seed database of examples
  */
 export class AIGeneratedStrategy implements ITruthDareStrategy {
@@ -25,7 +29,10 @@ Player Profile:
       // Sample a few example truths for inspiration
       const exampleTruths = TRUTHS.slice(0, 5).map(t => t.question).join("\n- ");
 
-      const prompt = `You are creating a personalized "Truth" question for a Truth or Dare game.
+      const systemInstruction = `You are an expert at creating engaging, thoughtful truth questions that promote deep connection and self-reflection for adults. 
+You create questions that are personalized based on player preferences and boundaries.`;
+
+      const prompt = `Create ONE personalized "Truth" question for a Truth or Dare game.
 
 ${playerContext}
 
@@ -42,23 +49,23 @@ Generate ONE unique, engaging, deep-dive connection truth question that:
 
 Respond with JSON in this format: { "question": "your generated question here" }`;
 
-      const response = await openai.chat.completions.create({
-        model: "gpt-5",
-        messages: [
-          {
-            role: "system",
-            content: "You are an expert at creating engaging, thoughtful truth questions that promote deep connection and self-reflection for adults."
+      const response = await ai.models.generateContent({
+        model: "gemini-2.5-flash",
+        config: {
+          systemInstruction,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "object",
+            properties: {
+              question: { type: "string" },
+            },
+            required: ["question"],
           },
-          {
-            role: "user",
-            content: prompt
-          }
-        ],
-        response_format: { type: "json_object" },
-        max_completion_tokens: 300,
+        },
+        contents: prompt,
       });
 
-      const result = JSON.parse(response.choices[0].message.content || "{}");
+      const result = JSON.parse(response.text || "{}");
       
       return {
         id: Date.now(), // Use timestamp as ID for generated content
@@ -90,7 +97,10 @@ Player Profile:
       // Sample a few example dares for inspiration
       const exampleDares = DARES.slice(0, 5).map(d => d.activity).join("\n- ");
 
-      const prompt = `You are creating a personalized "Dare" activity for a Truth or Dare game.
+      const systemInstruction = `You are an expert at creating fun, engaging dare activities that promote connection and memorable experiences for adults.
+You create dares that are personalized based on player preferences, boundaries, and capabilities.`;
+
+      const prompt = `Create ONE personalized "Dare" activity for a Truth or Dare game.
 
 ${playerContext}
 
@@ -108,23 +118,23 @@ Generate ONE unique, engaging dare activity that:
 
 Respond with JSON in this format: { "activity": "your generated dare here" }`;
 
-      const response = await openai.chat.completions.create({
-        model: "gpt-5",
-        messages: [
-          {
-            role: "system",
-            content: "You are an expert at creating fun, engaging dare activities that promote connection and memorable experiences for adults."
+      const response = await ai.models.generateContent({
+        model: "gemini-2.5-flash",
+        config: {
+          systemInstruction,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "object",
+            properties: {
+              activity: { type: "string" },
+            },
+            required: ["activity"],
           },
-          {
-            role: "user",
-            content: prompt
-          }
-        ],
-        response_format: { type: "json_object" },
-        max_completion_tokens: 300,
+        },
+        contents: prompt,
       });
 
-      const result = JSON.parse(response.choices[0].message.content || "{}");
+      const result = JSON.parse(response.text || "{}");
       
       return {
         id: Date.now(), // Use timestamp as ID for generated content

@@ -1,11 +1,18 @@
-import { useState } from "react";
-import { GameType, TRUTHS, DARES, Truth, Dare } from "@shared/schema";
+import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { GameType, Player, Truth, Dare, GenerationStrategy } from "@shared/schema";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { MessageCircle, Flame, Sparkles, RotateCcw, ArrowRight } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { MessageCircle, Flame, Sparkles, RotateCcw, ArrowRight, Settings, Zap, Database } from "lucide-react";
+import { Link } from "wouter";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Home() {
+  const { toast } = useToast();
   const [gameState, setGameState] = useState<{
     currentType: GameType | null;
     currentItem: Truth | Dare | null;
@@ -13,6 +20,8 @@ export default function Home() {
     askedDareIds: number[];
     roundCount: number;
     isRevealed: boolean;
+    selectedPlayerId: string | null;
+    generationStrategy: GenerationStrategy;
   }>({
     currentType: null,
     currentItem: null,
@@ -20,75 +29,81 @@ export default function Home() {
     askedDareIds: [],
     roundCount: 0,
     isRevealed: false,
+    selectedPlayerId: null,
+    generationStrategy: "hardcoded",
   });
 
-  const getRandomTruth = (): Truth => {
-    const availableTruths = TRUTHS.filter(
-      (t) => !gameState.askedTruthIds.includes(t.id)
-    );
-    
-    if (availableTruths.length === 0) {
-      setGameState(prev => ({ ...prev, askedTruthIds: [] }));
-      return TRUTHS[Math.floor(Math.random() * TRUTHS.length)];
-    }
-    
-    return availableTruths[Math.floor(Math.random() * availableTruths.length)];
-  };
+  const [isGenerating, setIsGenerating] = useState(false);
 
-  const getRandomDare = (): Dare => {
-    const availableDares = DARES.filter(
-      (d) => !gameState.askedDareIds.includes(d.id)
-    );
-    
-    if (availableDares.length === 0) {
-      setGameState(prev => ({ ...prev, askedDareIds: [] }));
-      return DARES[Math.floor(Math.random() * DARES.length)];
+  // Fetch all players
+  const { data: players = [] } = useQuery<Player[]>({
+    queryKey: ["/api/players"],
+  });
+
+  // Set default player when players load
+  useEffect(() => {
+    if (players.length > 0 && !gameState.selectedPlayerId) {
+      setGameState(prev => ({ ...prev, selectedPlayerId: players[0].id }));
     }
-    
-    return availableDares[Math.floor(Math.random() * availableDares.length)];
+  }, [players, gameState.selectedPlayerId]);
+
+  const generateContent = async (type: GameType) => {
+    setIsGenerating(true);
+    try {
+      const usedIds = type === "truth" ? gameState.askedTruthIds : gameState.askedDareIds;
+      
+      const response = await apiRequest("POST", "/api/generate", {
+        type,
+        strategy: gameState.generationStrategy,
+        playerId: gameState.selectedPlayerId,
+        usedIds,
+      });
+
+      const newItem = await response.json() as Truth | Dare;
+      
+      setGameState((prev) => ({
+        ...prev,
+        currentType: type,
+        currentItem: newItem,
+        askedTruthIds: type === "truth" ? [...prev.askedTruthIds, newItem.id] : prev.askedTruthIds,
+        askedDareIds: type === "dare" ? [...prev.askedDareIds, newItem.id] : prev.askedDareIds,
+        roundCount: prev.roundCount + 1,
+        isRevealed: false,
+      }));
+
+      setTimeout(() => {
+        setGameState(prev => ({ ...prev, isRevealed: true }));
+      }, 50);
+    } catch (error) {
+      console.error("Generation error:", error);
+      toast({
+        title: "Error",
+        description: "Failed to generate content. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   const selectTruth = () => {
-    const truth = getRandomTruth();
-    setGameState((prev) => ({
-      ...prev,
-      currentType: "truth",
-      currentItem: truth,
-      askedTruthIds: [...prev.askedTruthIds, truth.id],
-      roundCount: prev.roundCount + 1,
-      isRevealed: false,
-    }));
-    
-    setTimeout(() => {
-      setGameState(prev => ({ ...prev, isRevealed: true }));
-    }, 50);
+    generateContent("truth");
   };
 
   const selectDare = () => {
-    const dare = getRandomDare();
-    setGameState((prev) => ({
-      ...prev,
-      currentType: "dare",
-      currentItem: dare,
-      askedDareIds: [...prev.askedDareIds, dare.id],
-      roundCount: prev.roundCount + 1,
-      isRevealed: false,
-    }));
-    
-    setTimeout(() => {
-      setGameState(prev => ({ ...prev, isRevealed: true }));
-    }, 50);
+    generateContent("dare");
   };
 
   const resetGame = () => {
-    setGameState({
+    setGameState(prev => ({
+      ...prev,
       currentType: null,
       currentItem: null,
       askedTruthIds: [],
       askedDareIds: [],
       roundCount: 0,
       isRevealed: false,
-    });
+    }));
   };
 
   const nextQuestion = () => {
@@ -112,16 +127,71 @@ export default function Home() {
       {/* Header */}
       <header className="w-full py-6 md:py-8 px-4 text-center border-b">
         <div className="max-w-2xl mx-auto">
-          <div className="flex items-center justify-center gap-2 mb-2">
-            <Sparkles className="w-6 h-6 md:w-8 md:h-8 text-primary" />
-            <h1 className="text-4xl md:text-5xl font-serif font-bold text-foreground">
-              Truth or Dare
-            </h1>
-            <Sparkles className="w-6 h-6 md:w-8 md:h-8 text-primary" />
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-6 h-6 md:w-8 md:h-8 text-primary" />
+              <h1 className="text-3xl md:text-4xl font-serif font-bold text-foreground">
+                Truth or Dare
+              </h1>
+              <Sparkles className="w-6 h-6 md:w-8 md:h-8 text-primary" />
+            </div>
+            <Link href="/setup">
+              <Button variant="outline" size="icon" data-testid="button-setup">
+                <Settings className="w-5 h-5" />
+              </Button>
+            </Link>
           </div>
-          <p className="text-sm md:text-base text-muted-foreground">
+          <p className="text-sm md:text-base text-muted-foreground mb-4">
             Deep Connection Game for Adults
           </p>
+
+          {/* Player & Strategy Selection */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-xl mx-auto">
+            <div className="space-y-2">
+              <Label htmlFor="player-select" className="text-sm">Player</Label>
+              <Select
+                value={gameState.selectedPlayerId || undefined}
+                onValueChange={(value) => setGameState(prev => ({ ...prev, selectedPlayerId: value }))}
+              >
+                <SelectTrigger id="player-select" data-testid="select-player">
+                  <SelectValue placeholder="Select player" />
+                </SelectTrigger>
+                <SelectContent>
+                  {players.map((player) => (
+                    <SelectItem key={player.id} value={player.id}>
+                      {player.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="strategy-select" className="text-sm">Generation Mode</Label>
+              <Select
+                value={gameState.generationStrategy}
+                onValueChange={(value) => setGameState(prev => ({ ...prev, generationStrategy: value as GenerationStrategy }))}
+              >
+                <SelectTrigger id="strategy-select" data-testid="select-strategy">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="hardcoded">
+                    <div className="flex items-center gap-2">
+                      <Database className="w-4 h-4" />
+                      <span>Hardcoded</span>
+                    </div>
+                  </SelectItem>
+                  <SelectItem value="ai-generated">
+                    <div className="flex items-center gap-2">
+                      <Zap className="w-4 h-4" />
+                      <span>AI-Generated</span>
+                    </div>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -150,7 +220,9 @@ export default function Home() {
                   Choose Your Path
                 </h2>
                 <p className="text-muted-foreground text-sm md:text-base max-w-md mx-auto">
-                  Select Truth for deep, meaningful questions or Dare for fun, engaging activities
+                  {gameState.generationStrategy === "ai-generated" 
+                    ? `AI will generate personalized content for ${players.find(p => p.id === gameState.selectedPlayerId)?.name || "the selected player"}`
+                    : "Select from our curated collection of questions and activities"}
                 </p>
               </div>
 
@@ -161,6 +233,7 @@ export default function Home() {
                   size="lg"
                   variant="outline"
                   className="w-full"
+                  disabled={isGenerating}
                   data-testid="button-select-truth"
                 >
                   <div className="flex flex-col items-center gap-4 py-8 px-6">
@@ -182,6 +255,7 @@ export default function Home() {
                   size="lg"
                   variant="outline"
                   className="w-full"
+                  disabled={isGenerating}
                   data-testid="button-select-dare"
                 >
                   <div className="flex flex-col items-center gap-4 py-8 px-6">
@@ -233,6 +307,9 @@ export default function Home() {
                           Dare
                         </>
                       )}
+                      {gameState.generationStrategy === "ai-generated" && (
+                        <Zap className="w-3 h-3 ml-1" />
+                      )}
                     </Badge>
                   </div>
 
@@ -253,12 +330,13 @@ export default function Home() {
                   onClick={nextQuestion}
                   size="lg"
                   className="w-full flex items-center justify-center gap-2"
+                  disabled={isGenerating}
                   data-testid="button-next"
                 >
                   <span className="text-base md:text-lg font-medium">
-                    Next {gameState.currentType === "truth" ? "Truth" : "Dare"}
+                    {isGenerating ? "Generating..." : `Next ${gameState.currentType === "truth" ? "Truth" : "Dare"}`}
                   </span>
-                  <ArrowRight className="w-5 h-5" />
+                  {!isGenerating && <ArrowRight className="w-5 h-5" />}
                 </Button>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -266,6 +344,7 @@ export default function Home() {
                     onClick={() => switchType(gameState.currentType === "truth" ? "dare" : "truth")}
                     variant="outline"
                     size="lg"
+                    disabled={isGenerating}
                     data-testid="button-switch-type"
                   >
                     Switch to {gameState.currentType === "truth" ? "Dare" : "Truth"}
